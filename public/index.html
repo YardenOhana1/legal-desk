@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Legal Desk</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Legal Desk</h1>
+    <p>תשובות ממסמכי התיק, עם מקור לכל חלק.</p>
+  </header>
+  <main>
+    <form id="form">
+      <fieldset id="scopes"><legend>איפה לחפש</legend></fieldset>
+      <label for="question">שאלה</label>
+      <textarea id="question" rows="3" maxlength="500" required></textarea>
+      <div id="examples" aria-label="שאלות לדוגמה"></div>
+      <button type="submit" id="submit">שאל</button>
+    </form>
+    <section id="result" aria-live="polite"></section>
+  </main>
+  <footer id="status"></footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
