@@ -9,7 +9,7 @@
 צריך Node.js 20.12 ומעלה ו־Git.
 
 ```bash
-git clone <כתובת המאגר>
+git clone https://github.com/YardenOhana1/legal-desk.git
 cd legal-desk
 npm ci
 npm start
