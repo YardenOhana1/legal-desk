@@ -57,8 +57,14 @@ test('R4: a draft is never a binding source', () => {
   assert.equal(governing(index, 'A-101', NOTICE).status, 'unsigned_only');
 });
 
+test('R13: everyday wording finds the notice clause', () => {
+  for (const q of ['כמה זמן מראש צריך להודיע על סיום?', 'כמה זמן מראש להודיע?', 'כמה ימים מראש צריך להודיע?', 'מה תקופת ההתראה?']) {
+    assert.equal(governing(cases, 'A-101', q).governing?.id, 'A-101-addendum#2', q);
+  }
+});
+
 test('unrelated questions retrieve nothing', () => {
-  for (const q of ['מה תנאי התשלום לפי ההסכם?', 'מה הקנס על איחור?', 'שלום']) assert.equal(searchCase(cases, 'A-101', q).hits.length, 0, q);
+  for (const q of ['מה תנאי התשלום לפי ההסכם?', 'מה הקנס על איחור?', 'תוך כמה זמן צריך לשלם?', 'מה זמן התשלום?', 'שלום']) assert.equal(searchCase(cases, 'A-101', q).hits.length, 0, q);
   for (const q of ['מה גובה דמי האבטלה שמגיעים לעובד שפוטר?', 'כמה ימי חופשה מגיעים לעובד?']) assert.equal(searchPublic(publicIndex, q).hits.length, 0, q);
 });
 

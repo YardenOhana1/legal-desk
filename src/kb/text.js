@@ -16,6 +16,16 @@ const CASE_GENERIC = new Set(
   'תיק תיקים חוזה חוזים הסכם הסכמים מסמך מסמכים סעיף סעיפים כתוב קובע קבוע נקבע תקף התקף'.split(' '),
 );
 
+// Everyday wording -> the term contracts use. Applied to case questions only.
+const CONTRACT_TERMS = new Map([
+  ['מראש', 'מוקדמת'],
+  ['להודיע', 'הודעה'],
+  ['מודיעים', 'הודעה'],
+  ['להתריע', 'הודעה'],
+  ['התראה', 'הודעה'],
+  ['זמן', 'תקופה'],
+]);
+
 const foldFinals = (word) => word.replace(/[ךםןףץ]/g, (c) => FINALS[c]);
 
 export function tokenize(text) {
@@ -53,7 +63,8 @@ const isIn = (word, set) => prefixForms(word).some((form) => set.has(form));
 /** Topic words of a question: no stopwords, numbers or case identifiers. */
 export function contentWords(question, { caseScope = false } = {}) {
   const text = question.replace(/[A-Za-z]-?\d{3}/g, ' ');
-  return [...new Set(tokenize(text))].filter(
+  const words = tokenize(text).map((word) => (caseScope && CONTRACT_TERMS.get(word.replace(/^ה(?=התראה|זמן)/, ''))) || word);
+  return [...new Set(words)].filter(
     (word) =>
       word.length > 1 &&
       !/^\p{N}+$/u.test(word) &&

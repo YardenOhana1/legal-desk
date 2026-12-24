@@ -46,8 +46,14 @@ const describeSource = (s) => {
   if (s.kind === 'public') return `[${s.doc_name}, סעיף ${s.section}](${s.url})`;
   return `${s.doc_name}, עמ׳ ${s.page}, סעיף ${s.section}`;
 };
+const ENGINE = { claude: 'Claude', local: 'משיב מקומי' };
+const engines = [];
 const describe = (answer) =>
-  answer.parts.map((p) => `${p.text}${p.sources.length ? ` _(${p.sources.map(describeSource).join('; ')})_` : ''}`).join('<br>');
+  answer.parts.map((p) => {
+    if (p.engine) engines.push(p.engine);
+    const by = p.engine ? ` **[${ENGINE[p.engine]}]**` : '';
+    return `${p.text}${by}${p.note ? ` ⚠️ ${p.note}` : ''}${p.sources.length ? ` _(${p.sources.map(describeSource).join('; ')})_` : ''}`;
+  }).join('<br>');
 
 const results = [];
 function record(name, input, expected, actual, checks) {
@@ -129,6 +135,10 @@ try {
   fs.rmSync(tmp, { recursive: true });
 }
 
+const count = (engine) => engines.filter((e) => e === engine).length;
+const engineLine = status.model
+  ? `${status.model}. תשובות שנוסחו על ידי Claude: ${count('claude')}. נפילות למשיב המקומי: ${count('local')}.`
+  : 'מקומי (בלי מפתח API). תשובות Claude לא נבדקו בהרצה הזו.';
 const passed = results.filter((r) => !r.failed.length).length;
 const cell = (text) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 fs.writeFileSync(path.join(ROOT, 'test-results.md'), `# תוצאות בדיקות הקבלה
@@ -137,11 +147,12 @@ fs.writeFileSync(path.join(ROOT, 'test-results.md'), `# תוצאות בדיקו�
 
 - **תוצאה:** ${passed} מתוך ${results.length} עברו
 - **זמן ההרצה:** ${new Date().toISOString()}
-- **משיב:** ${status.model ?? 'מקומי (בלי מפתח API). תשובות Claude לא נבדקו בהרצה הזו.'}
+- **משיב:** ${engineLine}
 
 | בדיקה | שאלה או קלט | תוצאה מצופה | תוצאה בפועל | עברה? |
 |---|---|---|---|---|
 ${results.map((r) => `| ${[r.name, r.input, r.expected, r.actual, r.failed.length ? `❌ לא: ${r.failed.join(', ')}` : `✅ כן (${r.total}/${r.total})`].map(cell).join(' | ')} |`).join('\n')}
 `);
-console.log(`\n${passed}/${results.length} passed. Written to test-results.md`);
+console.log(`\nAnswers: Claude ${count('claude')}, local ${count('local')}`);
+console.log(`${passed}/${results.length} passed. Written to test-results.md`);
 process.exit(passed === results.length ? 0 : 1);
