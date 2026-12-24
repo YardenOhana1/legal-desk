@@ -1,26 +1,31 @@
-const normalize = (text) => text.replace(/["״”“'׳]/g, '"').replace(/\s+/g, ' ').trim();
+import { contentWords, tokenize, variants } from '../kb/text.js';
+
+const MIN_GROUNDED = 0.8;
+const NEGATION = /(^|\s)(לא|אין|אינו|אינה|אינם|אסור|בלי|ללא)(?=\s|[.,;]|$)/;
+const QUALIFIERS = ['בתוספת', 'ובלבד', 'אלא אם', 'זולת', 'למעט', 'אולם'];
+const DURATION = /\d+(?=\s+(?:ימים|חודשים|שנים|שבועות))/g;
 const numbers = (text) => text.match(/\d+/g) ?? [];
 
-/** Returns null when the model output is fully grounded, otherwise the reason it is rejected. */
-export function findProblem(output, passages, governingId) {
-  if (!output.found) return null;
-  if (!output.citation_ids.length) return 'אין הפניה';
+/**
+ * Checks the model's wording against the clause it was given.
+ * `quote` is the part of the clause that answers the question.
+ * Returns null when the wording is safe to show, otherwise the reason it is rejected.
+ */
+export function findProblem({ answer, question, clause, quote }) {
+  const text = answer.trim();
+  if (tokenize(text).length < 2) return 'תשובה ריקה או קצרה מדי';
+  // "Yes"/"no" cannot be checked against a clause, so the answer must state what the clause says.
+  if (/^(כן|לא)(?=[\s,.!]|$)/.test(text)) return 'כן או לא במקום תוכן הסעיף';
 
-  const cited = [];
-  for (const id of output.citation_ids) {
-    const chunk = passages.find((p) => p.id === id);
-    if (!chunk) return 'הפניה לקטע שלא נמסר';
-    cited.push(chunk);
-  }
-  if (governingId && !output.citation_ids.includes(governingId)) return 'אין הפניה לסעיף התקף';
+  const known = new Set(numbers(clause.text));
+  if (numbers(text).some((n) => !known.has(n))) return 'מספר שאינו מופיע בסעיף';
+  if ((quote.match(DURATION) ?? []).some((n) => !numbers(text).includes(n))) return 'חסר מספר שמופיע בסעיף';
+  if (NEGATION.test(text) !== NEGATION.test(quote)) return 'שלילה שונה מהסעיף';
+  if (QUALIFIERS.some((q) => quote.includes(q) && !text.includes(q))) return 'הושמט סייג';
 
-  const quote = normalize(output.quote);
-  const quotable = governingId ? cited.filter((c) => c.id === governingId) : cited;
-  if (!quote || !quotable.some((c) => normalize(c.text).includes(quote))) return 'הציטוט לא מופיע במקור';
-
-  const known = new Set(
-    cited.flatMap((c) => numbers(`${c.text} ${c.title} ${c.section} ${c.page ?? ''} ${c.source_title ?? ''}`)),
-  );
-  if (numbers(output.answer).some((n) => !known.has(n))) return 'מספר שאינו מופיע במקור';
+  const allowed = new Set(tokenize(`${clause.text} ${clause.title} ${question}`).flatMap(variants));
+  const words = contentWords(text);
+  const grounded = words.filter((word) => variants(word).some((v) => allowed.has(v)));
+  if (grounded.length < words.length * MIN_GROUNDED) return 'מילים שאינן מופיעות בסעיף';
   return null;
 }

@@ -1,4 +1,3 @@
-// Answers without a language model: quotes the clause, never rephrases it.
 import { rank } from '../kb/search.js';
 import { contentWords } from '../kb/text.js';
 
@@ -18,9 +17,4 @@ export function extract(chunk, question, { caseScope }) {
   const best = Math.max(...scored.map((s) => s.coverage));
   const chosen = scored.filter((s) => s.coverage === best).map((s) => s.chunk.text);
   return [...intro, ...options.filter((line) => chosen.includes(line))].join(' ');
-}
-
-export function localAnswer({ question, governing, caseScope }) {
-  const text = extract(governing, question, { caseScope });
-  return { found: true, text, citations: [governing.id], engine: 'local' };
 }

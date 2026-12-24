@@ -26,6 +26,7 @@ textarea { width: 100%; font: inherit; padding: 10px 12px; border: 1px solid #9b
 .long .answer { font-size: 17px; font-weight: 400; }
 .source { background: var(--soft); border-radius: 8px; padding: 10px 14px; margin-top: 8px; font-size: 15px; }
 .source blockquote { margin: 4px 0 0; white-space: pre-line; }
+.engine { color: var(--muted); font-size: 14px; margin: -6px 0 10px; }
 .note, .notice { color: var(--warn); font-size: 15px; }
 .reason { font-size: 15px; margin: 10px 0 0; }
 .scroll { overflow-x: auto; }

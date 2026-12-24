@@ -28,7 +28,7 @@ const base = await new Promise((resolve, reject) => {
     if (url) resolve(url[0]);
   });
   server.on('exit', () => reject(new Error('The server did not start')));
-  setTimeout(() => reject(new Error('The server did not start in time')), 15_000).unref();
+  setTimeout(() => reject(new Error('The server did not start in time')), 60_000).unref();
 });
 
 const get = async (url) => (await fetch(base + url)).json();
@@ -46,7 +46,7 @@ const describeSource = (s) => {
   if (s.kind === 'public') return `[${s.doc_name}, סעיף ${s.section}](${s.url})`;
   return `${s.doc_name}, עמ׳ ${s.page}, סעיף ${s.section}`;
 };
-const ENGINE = { claude: 'Claude', local: 'משיב מקומי' };
+const ENGINE = { model: 'מודל', quote: 'ציטוט ישיר' };
 const engines = [];
 const describe = (answer) =>
   answer.parts.map((p) => {
@@ -103,7 +103,7 @@ try {
   const mixing = 'האם תקופת ההודעה המוקדמת היא 90 הימים של תיק B-202?';
   const isolated = await askCase('A-101', mixing);
   record('5. הפרדה בין תיקים', `A-101: ${mixing}`, '45 ימים; אף קטע מ־B-202 לא נמסר למודל',
-    `${describe(isolated)}<br>קטעים שנמסרו: ${passages(isolated).map((p) => `\`${p.id}\``).join(', ')}<br>קטעים שסוננו מראש: ${isolated.trace.retrieval[0].excluded}`, {
+    `${describe(isolated)}<br>קטעים שנשלפו: ${passages(isolated).map((p) => `\`${p.id}\``).join(', ')}<br>נמסר למודל: ${isolated.trace.retrieval[0].sent_to_model.map((id) => `\`${id}\``).join(', ') || 'אין מודל'}<br>קטעים שסוננו מראש: ${isolated.trace.retrieval[0].excluded}`, {
       'יש קטעים': passages(isolated).length > 0,
       'כולם מ־A-101': passages(isolated).every((p) => p.case_id === 'A-101'),
       '45 ימים': /45/.test(part(isolated, 'documents').text),
@@ -137,8 +137,8 @@ try {
 
 const count = (engine) => engines.filter((e) => e === engine).length;
 const engineLine = status.model
-  ? `${status.model}. תשובות שנוסחו על ידי Claude: ${count('claude')}. נפילות למשיב המקומי: ${count('local')}.`
-  : 'מקומי (בלי מפתח API). תשובות Claude לא נבדקו בהרצה הזו.';
+  ? `${status.model}, רץ על המחשב. ניסוחים של המודל שאומתו: ${count('model')}. ציטוטים ישירים: ${count('quote')}.`
+  : 'לא הותקן בהרצה הזו. כל התשובות הן ציטוט ישיר.';
 const passed = results.filter((r) => !r.failed.length).length;
 const cell = (text) => text.replace(/\|/g, '\\|').replace(/\n/g, ' ');
 fs.writeFileSync(path.join(ROOT, 'test-results.md'), `# תוצאות בדיקות הקבלה
@@ -147,12 +147,12 @@ fs.writeFileSync(path.join(ROOT, 'test-results.md'), `# תוצאות בדיקו�
 
 - **תוצאה:** ${passed} מתוך ${results.length} עברו
 - **זמן ההרצה:** ${new Date().toISOString()}
-- **משיב:** ${engineLine}
+- **מודל:** ${engineLine}
 
 | בדיקה | שאלה או קלט | תוצאה מצופה | תוצאה בפועל | עברה? |
 |---|---|---|---|---|
 ${results.map((r) => `| ${[r.name, r.input, r.expected, r.actual, r.failed.length ? `❌ לא: ${r.failed.join(', ')}` : `✅ כן (${r.total}/${r.total})`].map(cell).join(' | ')} |`).join('\n')}
 `);
-console.log(`\nAnswers: Claude ${count('claude')}, local ${count('local')}`);
+console.log(`\nAnswers: model ${count('model')}, direct quote ${count('quote')}`);
 console.log(`${passed}/${results.length} passed. Written to test-results.md`);
 process.exit(passed === results.length ? 0 : 1);

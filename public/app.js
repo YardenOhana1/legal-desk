@@ -47,6 +47,7 @@ function renderPart(part) {
   return el('article', { className: classes.join(' ') },
     el('h2', {}, KIND[part.kind]),
     el('p', { className: 'answer' }, part.text),
+    part.engine ? el('p', { className: 'engine' }, part.engine === 'model' ? 'ניסוח: מודל שפה, אומת מול הסעיף' : 'ציטוט ישיר מהסעיף') : null,
     part.note ? el('p', { className: 'note' }, part.note) : null,
     ...part.sources.map(renderSource),
     part.reason ? el('p', { className: 'reason' }, part.reason) : null,
@@ -57,19 +58,20 @@ function renderPart(part) {
 
 function renderTrace({ retrieval, mcp }) {
   const blocks = retrieval.flatMap((t) => [
-    el('p', {}, `נבדקו ${t.searched} קטעים. ${t.excluded} קטעים מתיקים אחרים סוננו לפני הדירוג. נמסרו למשיב ${t.passages.length}. `, el('code', {}, t.filter)),
+    el('p', {}, `נבדקו ${t.searched} קטעים. ${t.excluded} קטעים מתיקים אחרים סוננו לפני הדירוג. נשלפו ${t.passages.length}, ונמסרו למודל ${t.sent_to_model.length}. `, el('code', {}, t.filter)),
     t.passages.length
-      ? table(['תיק / מקור', 'הפניה', 'סטטוס', 'ציון', 'נוסח'], t.passages.map((p) => [
+      ? table(['תיק / מקור', 'הפניה', 'סטטוס', 'נמסר למודל', 'ציון', 'נוסח'], t.passages.map((p) => [
           p.case_id ?? 'ציבורי',
           reference({ ...p, doc_name: p.doc_name ?? p.source_title }),
           ROLE[p.status] ?? '–',
+          t.sent_to_model.includes(p.id) ? 'כן' : 'לא',
           p.linked ? 'צורף כתיקון' : String(p.score),
           p.text.length > 160 ? `${p.text.slice(0, 160)}…` : p.text,
         ]))
       : null,
   ]);
   const call = mcp ? el('p', {}, 'קריאת MCP: ', el('code', {}, JSON.stringify(mcp.result ?? { error: mcp.error }))) : null;
-  return el('details', { open: true }, el('summary', {}, 'קטעי השליפה שנמסרו למשיב'), ...blocks, call);
+  return el('details', { open: true }, el('summary', {}, 'קטעי השליפה'), ...blocks, call);
 }
 
 async function api(path, body) {
@@ -93,7 +95,7 @@ async function showStatus() {
   const { model, index } = await api('/api/status');
   const built = new Date(index.cases.built_at).toLocaleString('he-IL');
   $('status').replaceChildren(
-    `משיב: ${model ?? 'מקומי, מצטט מהמקור בלי מודל שפה'}. אינדקס התיקים נבנה ב־${built}, חתימה `,
+    `${model ? `מודל: ${model}, רץ על המחשב הזה` : 'בלי מודל שפה, תשובות בציטוט ישיר'}. אינדקס התיקים נבנה ב־${built}, חתימה `,
     el('code', {}, index.cases.fingerprint), '.');
 }
 

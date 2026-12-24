@@ -1,12 +1,11 @@
 import path from 'node:path';
 import express from 'express';
-import { claudeEnabled } from './answer/claude.js';
-import { CLAUDE_MODEL, ROOT } from './config.js';
+import { ROOT } from './config.js';
 
 const MAX_QUESTION = 500;
 const fail = (res, status, code, message) => res.status(status).json({ error: { code, message } });
 
-export function createApp({ assistant, casesIndex, publicIndex }) {
+export function createApp({ assistant, casesIndex, publicIndex, modelName = null }) {
   const caseIds = [...new Set(casesIndex.chunks.map((chunk) => chunk.case_id))].sort();
   const describe = ({ built_at, fingerprint, chunks }) => ({ built_at, fingerprint, chunks: chunks.length });
   const app = express();
@@ -18,7 +17,7 @@ export function createApp({ assistant, casesIndex, publicIndex }) {
 
   app.get('/api/status', (_req, res) =>
     res.json({
-      model: claudeEnabled() ? CLAUDE_MODEL : null,
+      model: modelName,
       index: { cases: describe(casesIndex), public: describe(publicIndex) },
     }),
   );

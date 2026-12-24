@@ -1,5 +1,4 @@
-import { claudeAnswer, claudeEnabled } from './answer/claude.js';
-import { localAnswer } from './answer/local.js';
+import { extract } from './answer/extract.js';
 import { splitQuestion } from './answer/split.js';
 import { findProblem } from './answer/verify.js';
 import { assertIsolation, searchCase, searchPublic } from './kb/search.js';
@@ -10,20 +9,18 @@ const NOT_FOUND = {
   public: 'לא נמצא מידע מספיק במקורות הציבוריים שנאספו, ולכן אין תשובה.',
 };
 
-/** Runs the model on the passages, or the local answerer when there is no key or the output is rejected. */
-async function answerFrom({ question, passages, governing, caseScope, model }) {
-  // `governing` for public sources is only the best hit, so it is not forced on the model.
-  const governingId = caseScope ? governing.id : null;
-  const local = () => localAnswer({ question, governing, caseScope });
-  if (!model) return local();
+/** The server has already chosen the clause. The model only words it, and its wording is verified. */
+async function wordAnswer({ question, clause, caseScope, model }) {
+  const quote = extract(clause, question, { caseScope });
+  const direct = { text: quote, engine: 'quote' };
+  if (!model) return direct;
   try {
-    const output = await model({ question, passages });
-    const problem = findProblem(output, passages, governingId);
-    if (problem) return { ...local(), note: `תשובת המודל נפסלה באימות (${problem}). מוצג ציטוט ישיר מהמקור.` };
-    return { found: output.found, text: output.answer, citations: output.citation_ids, engine: 'claude' };
+    const answer = await model.write({ question, clause: quote });
+    const problem = findProblem({ answer, question, clause, quote });
+    return problem ? { ...direct, note: `ניסוח המודל נפסל באימות (${problem}). מוצג ציטוט ישיר מהמקור.` } : { text: answer, engine: 'model' };
   } catch (error) {
-    console.error('Claude call failed:', error.message);
-    return { ...local(), note: 'הקריאה למודל נכשלה. מוצג ציטוט ישיר מהמקור.' };
+    console.error('Model failed:', error.message);
+    return { ...direct, note: 'המודל נכשל. מוצג ציטוט ישיר מהמקור.' };
   }
 }
 
@@ -39,14 +36,14 @@ const publicSource = (c) => ({
 
 async function answerDocuments({ index, caseId, question, model }) {
   const { hits, searched, excluded } = searchCase(index, caseId, question);
-  const trace = { question, filter: `case_id = ${caseId}`, searched, excluded, passages: [] };
+  const trace = { question, filter: `case_id = ${caseId}`, searched, excluded, passages: [], sent_to_model: [] };
   if (!hits.length) {
     return { part: { kind: 'documents', question, status: 'not_found', text: NOT_FOUND.case, sources: [] }, trace };
   }
 
   const versions = resolveVersions(hits);
   const passages = hits.map(({ chunk }) => ({ ...chunk, status: versions.roles.get(chunk.id) }));
-  assertIsolation(passages, caseId); // last gate before the model
+  assertIsolation(passages, caseId); // last gate before the model: covers every retrieved clause
   trace.passages = hits.map((hit, i) => ({ ...passages[i], score: Number(hit.score.toFixed(2)), linked: !!hit.linked }));
 
   if (versions.status !== 'resolved') {
@@ -58,17 +55,16 @@ async function answerDocuments({ index, caseId, question, model }) {
     return { part: { kind: 'documents', question, status: versions.status, text, sources: sources.map(caseSource) }, trace };
   }
 
-  const answer = await answerFrom({ question, passages, governing: versions.governing, caseScope: true, model });
-  if (!answer.found) {
-    return { part: { kind: 'documents', question, status: 'not_found', text: NOT_FOUND.case, sources: [], engine: answer.engine }, trace };
-  }
+  const clause = versions.governing;
+  if (model) trace.sent_to_model = [clause.id];
+  const answer = await wordAnswer({ question, clause, caseScope: true, model });
   const superseded = passages.filter((p) => p.status === 'superseded');
   return {
     part: {
       kind: 'documents', question, status: 'answered', text: answer.text, engine: answer.engine, note: answer.note,
-      sources: answer.citations.map((id) => caseSource(passages.find((p) => p.id === id))),
+      sources: [caseSource(clause)],
       reason: superseded.length
-        ? `${versions.governing.doc_name} גובר על ${superseded[0].doc_name}, סעיף ${superseded[0].section}, כי הוא חתום וקובע זאת במפורש.`
+        ? `${clause.doc_name} גובר על ${superseded[0].doc_name}, סעיף ${superseded[0].section}, כי הוא חתום וקובע זאת במפורש.`
         : null,
       // Same topic in other versions: the overridden clause and unsigned drafts of the same section.
       comparison: passages
@@ -81,20 +77,21 @@ async function answerDocuments({ index, caseId, question, model }) {
 
 async function answerPublic({ index, question, model }) {
   const { hits, searched, excluded } = searchPublic(index, question);
-  const passages = hits.map(({ chunk }) => chunk);
   const trace = {
-    question, filter: 'collection = public', searched, excluded,
+    question, filter: 'collection = public', searched, excluded, sent_to_model: [],
     passages: hits.map((hit) => ({ ...hit.chunk, score: Number(hit.score.toFixed(2)) })),
   };
-  const notFound = { kind: 'public', question, status: 'not_found', text: NOT_FOUND.public, sources: [] };
-  if (!hits.length) return { part: notFound, trace };
+  if (!hits.length) {
+    return { part: { kind: 'public', question, status: 'not_found', text: NOT_FOUND.public, sources: [] }, trace };
+  }
 
-  const answer = await answerFrom({ question, passages, governing: hits[0].chunk, caseScope: false, model });
-  if (!answer.found) return { part: { ...notFound, engine: answer.engine }, trace };
+  const clause = hits[0].chunk;
+  if (model) trace.sent_to_model = [clause.id];
+  const answer = await wordAnswer({ question, clause, caseScope: false, model });
   return {
     part: {
       kind: 'public', question, status: 'answered', text: answer.text, engine: answer.engine, note: answer.note,
-      sources: answer.citations.map((id) => publicSource(passages.find((p) => p.id === id))),
+      sources: [publicSource(clause)],
     },
     trace,
   };
@@ -126,7 +123,7 @@ async function answerMeeting(meetings, caseId) {
   }
 }
 
-export function createAssistant({ casesIndex, publicIndex, meetings, model = claudeEnabled() ? claudeAnswer : null }) {
+export function createAssistant({ casesIndex, publicIndex, meetings, model = null }) {
   return {
     async askCase(caseId, question) {
       const plan = splitQuestion(question);
